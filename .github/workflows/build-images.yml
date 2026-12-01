@@ -36,16 +36,12 @@ jobs:
   dev:
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/_build-env.yml
-    secrets:
-      # Pass only the secrets _build-env.yml actually reads. `secrets: inherit`
-      # would forward every repo secret to the reusable workflow, widening
-      # the blast radius of any future bug in _build-env.yml to the full
-      # caller secret set.
-      AZURE_CLIENT_ID: { required: true }
-      AZURE_TENANT_ID: { required: true }
-      AZURE_SUBSCRIPTION_ID: { required: true }
-      REGISTRY_USERNAME: { required: true }
-      REGISTRY_PASSWORD: { required: true }
+    # `secrets: inherit` on purpose: the AZURE_* values are GitHub *environment*
+    # secrets that _build-env.yml reads inside its `environment:` job. An explicit
+    # `KEY: ${{ secrets.KEY }}` map is evaluated in this caller, which has no
+    # environment, and the `{ required: true }` form is only valid in the callee's
+    # `on.workflow_call.secrets`: it made this whole file invalid (0-job runs).
+    secrets: inherit
     with:
       tf_env: dev
       gh_environment: dev
@@ -55,12 +51,7 @@ jobs:
   test:
     if: startsWith(github.ref, 'refs/tags/')
     uses: ./.github/workflows/_build-env.yml
-    secrets:
-      AZURE_CLIENT_ID: { required: true }
-      AZURE_TENANT_ID: { required: true }
-      AZURE_SUBSCRIPTION_ID: { required: true }
-      REGISTRY_USERNAME: { required: true }
-      REGISTRY_PASSWORD: { required: true }
+    secrets: inherit
     with:
       tf_env: test
       gh_environment: test
@@ -70,12 +61,7 @@ jobs:
   prod:
     if: startsWith(github.ref, 'refs/tags/')
     uses: ./.github/workflows/_build-env.yml
-    secrets:
-      AZURE_CLIENT_ID: { required: true }
-      AZURE_TENANT_ID: { required: true }
-      AZURE_SUBSCRIPTION_ID: { required: true }
-      REGISTRY_USERNAME: { required: true }
-      REGISTRY_PASSWORD: { required: true }
+    secrets: inherit
     with:
       tf_env: prod
       gh_environment: prod
