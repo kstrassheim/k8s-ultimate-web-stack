@@ -59,7 +59,7 @@ spec:
           # different build than the mongod container beside it.
           #   docker buildx imagetools inspect mongo:8.0
           #   crane digest mongo:8.0
-          image: mongo:8.0@sha256:d7c8d78b890e2d87ff11b30656a6c991addcc260723c9be723123041763d00a8
+          image: mongo:8.0@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
           imagePullPolicy: IfNotPresent
           # `find -L /data/db \! -user 999 -exec chown 999:999 {} +` mirrors
           # the chown that the upstream docker-entrypoint.sh does *only* when
@@ -127,7 +127,7 @@ spec:
           # different build than the backup / restore CronJobs beside it.
           #   docker buildx imagetools inspect mongo:8.0
           #   crane digest mongo:8.0
-          image: mongo:8.0@sha256:d7c8d78b890e2d87ff11b30656a6c991addcc260723c9be723123041763d00a8
+          image: mongo:8.0@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
           # Closes issue #104: instead of running mongod directly, run the
           # two-phase entrypoint that bootstraps users (root / app / backup)
           # against a no-auth temporary mongod on 127.0.0.1, then `exec`s the
