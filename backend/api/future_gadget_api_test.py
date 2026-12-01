@@ -745,7 +745,9 @@ def _route_has_security_dependency(router, method, path_prefix):
             if id(dep) in seen:
                 continue
             seen.add(id(dep))
-            if getattr(dep, "oauth_scopes", None):
+            # FastAPI renamed Dependant.oauth_scopes to own_oauth_scopes
+            # (scopes declared on this dependency itself); accept either.
+            if getattr(dep, "own_oauth_scopes", None) or getattr(dep, "oauth_scopes", None):
                 return True
             stack.extend(dep.dependencies)
     return False
