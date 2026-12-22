@@ -4,6 +4,7 @@ import pytest
 import json
 import datetime
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -255,7 +256,7 @@ class TestMainModule:
         with patch("main._index_text", self._INDEX):
             response = client.get("/")
         assert '<base href="/">' in response.text
-        assert 'window.__APP_BASE__="/"' in response.text
+        assert not re.search(r"<script(?![^>]*\bsrc=)", response.text)
         assert response.text.index("<base") < response.text.index("./favicon.ico")
 
     def test_index_injects_subpath_base_from_forwarded_prefix(self):
@@ -265,7 +266,10 @@ class TestMainModule:
                 "/", headers={"X-Forwarded-Prefix": "/ultimate-web-stack-dev"}
             )
         assert '<base href="/ultimate-web-stack-dev/">' in response.text
-        assert 'window.__APP_BASE__="/ultimate-web-stack-dev/"' in response.text
+        # Issue #155: script-src 'self' blocks inline scripts, so the page must
+        # not depend on one.
+        assert not re.search(r"<script(?![^>]*\bsrc=)", response.text)
+        assert "script-src 'self';" in response.headers["content-security-policy"]
 
     def test_index_rejects_malicious_forwarded_prefix(self):
         """X-Forwarded-Prefix is client-reachable via the tunnel; a value that

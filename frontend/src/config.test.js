@@ -8,6 +8,15 @@ const DEV_PROD_URI = 'http://localhost:8000';
 const DEV_SOCKET_URI = 'ws://localhost:8000';
 const DEPLOYED_BASE = '/ultimate-web-stack-prod/';
 
+// What backend/main.py injects into index.html: <base href="...">.
+function setBase(href) {
+  document.querySelector('base')?.remove();
+  if (href === null) return;
+  const base = document.createElement('base');
+  base.setAttribute('href', href);
+  document.head.append(base);
+}
+
 // Per-test helper: mutate the three host inputs that config.js reads
 // at module-load time, then load the module fresh under a fresh module
 // registry so each test sees its own inputs.
@@ -17,11 +26,7 @@ function loadConfigWith({ mode, appBase, prodUri = DEV_PROD_URI, socketUri = DEV
   restore.push(jest.replaceProperty(globalThis, '__PROD_URI__', prodUri));
   restore.push(jest.replaceProperty(globalThis, '__PROD_SOCKET_URI__', socketUri));
 
-  if (appBase === null) {
-    delete window.__APP_BASE__;
-  } else if (appBase !== undefined) {
-    window.__APP_BASE__ = appBase;
-  }
+  if (appBase !== undefined) setBase(appBase);
 
   let cfg;
   let error;
@@ -39,8 +44,8 @@ function loadConfigWith({ mode, appBase, prodUri = DEV_PROD_URI, socketUri = DEV
 
 describe('config.js', () => {
   beforeEach(() => {
-    // Start each test from a known window state — no `__APP_BASE__`.
-    delete window.__APP_BASE__;
+    // Start each test from a known page state — no <base> tag.
+    setBase(null);
     // Reset host inputs to the dev defaults before each test; individual
     // tests override via loadConfigWith(...).
     globalThis.__VITE_MODE__ = 'test';
@@ -53,7 +58,7 @@ describe('config.js', () => {
     // tests, and any non-production build. It also covers the
     // `window === 'undefined'` no-op branch by reading
     // `typeof window !== 'undefined'` as true under jsdom, then
-    // short-circuiting on the falsy `window.__APP_BASE__` so
+    // finding no <base> tag, so
     // `basePath` falls back to "/".
 
     test('reports the configured MODE and a non-production isDev/isProd pair', () => {
@@ -63,14 +68,14 @@ describe('config.js', () => {
       expect(cfg.isProd).toBe(false);
     });
 
-    test('falls back to "/" when window.__APP_BASE__ is unset', () => {
-      // jsdom does not define window.__APP_BASE__, so the optional-chain
-      // returns undefined and the `|| '/'` fallback fires.
+    test('falls back to "/" when the page has no <base> tag', () => {
+      // Without the tag the optional chain returns undefined and the
+      // `|| '/'` fallback fires.
       const cfg = loadConfigWith({ mode: 'development' });
       expect(cfg.basePath).toBe('/');
     });
 
-    test('honours a window.__APP_BASE__ sub-path even when not in production', () => {
+    test('honours a <base href> sub-path even when not in production', () => {
       // basePath is read on every load (it is not gated by isProd),
       // so a non-production build running against an injected base
       // — for example a Storybook mounted under /storybook/ —
@@ -113,7 +118,7 @@ describe('config.js', () => {
 
   describe('production branch (MODE === "production")', () => {
     // The production arm is what a deployed SPA sees: basePath comes
-    // from window.__APP_BASE__, and the URLs are rewritten to share
+    // from the <base href> tag, and the URLs are rewritten to share
     // the deployed origin. Two sub-cases — basePath "/" (dedicated
     // subdomain via Cloudflare tunnel) and basePath "/<sub-path>/"
     // (nginx sub-path ingress) — exercise different parts of the
@@ -130,7 +135,7 @@ describe('config.js', () => {
       expect(cfg.isProd).toBe(true);
     });
 
-    test('uses window.__APP_BASE__ as basePath verbatim', () => {
+    test('uses <base href> as basePath verbatim', () => {
       const cfg = loadConfigWith({
         mode: 'production',
         appBase: DEPLOYED_BASE,
@@ -138,7 +143,7 @@ describe('config.js', () => {
       expect(cfg.basePath).toBe(DEPLOYED_BASE);
     });
 
-    test('keeps basePath "/" when window.__APP_BASE__ is absent in production', () => {
+    test('keeps basePath "/" when the page has no <base> tag in production', () => {
       // Production SPA at a dedicated subdomain — no sub-path injection.
       const cfg = loadConfigWith({
         mode: 'production',

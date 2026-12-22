@@ -4,7 +4,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pathlib import Path, PurePosixPath
 import datetime
-import json
 import re
 
 from os import environ as os_environ
@@ -169,14 +168,12 @@ def _resolve_base(request: Request) -> str:
 
 
 def _render_index(base: str) -> HTMLResponse:
-    """index.html with an absolute <base href> + window.__APP_BASE__ injected as
-    the first thing in <head>, so the relative ./asset URLs (Vite base="./")
-    and the SPA's router/API base all resolve against the actual mount point."""
-    inject = (
-        f'<base href="{base}">'
-        f'<script>window.__APP_BASE__={json.dumps(base)};</script>'
-    )
-    html = _index_text.replace("<head>", "<head>\n    " + inject, 1)
+    """index.html with an absolute <base href> injected as the first thing in
+    <head>, so the relative ./asset URLs (Vite base="./") resolve against the
+    actual mount point. The SPA reads its router/API base from the same tag
+    (frontend/src/config.js). Don't pass it in an inline <script>: the CSP
+    above blocks those (issue #155)."""
+    html = _index_text.replace("<head>", f'<head>\n    <base href="{base}">', 1)
     return HTMLResponse(html, headers=_NO_STORE)
 
 
