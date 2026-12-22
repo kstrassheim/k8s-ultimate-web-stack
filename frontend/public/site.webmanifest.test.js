@@ -25,8 +25,8 @@
  *
  *   - the domain root, through the Cloudflare tunnel, and
  *   - an nginx subpath, resolved per-request from `x-forwarded-prefix` by
- *     `_resolve_base()` in backend/main.py, with `<base href>` +
- *     `window.__APP_BASE__` injected into index.html by `_render_index()`.
+ *     `_resolve_base()` in backend/main.py, with `<base href>`
+ *     injected into index.html by `_render_index()`.
  *
  * A literal "/" here would put the entire subpath deployment OUT of scope, so
  * every in-app navigation there would open in a browser window — turning an

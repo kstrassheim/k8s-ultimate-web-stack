@@ -7,10 +7,10 @@
  * never reach the `else` branch on line 17 (deployedSocketBase =
  * productionSocketUrl fallback when window is not defined). Loading the
  * module under node — where window genuinely is undefined — drives that
- * branch and the `if (typeof window !== 'undefined' && window.__APP_BASE__)`
+ * branch and the `typeof window !== 'undefined' && document.querySelector('base')`
  * short-circuit on line 10 (basePath falls through to '/' because
  * `typeof window` is the string `'undefined'`, so the `&&` never evaluates
- * the `window.__APP_BASE__` access).
+ * the `document` access).
  *
  * The build-time defines (`__VITE_MODE__`, `__PROD_URI__`, `__PROD_SOCKET_URI__`)
  * are stamped onto globalThis by jest.setup.js, so the module loads cleanly
@@ -54,9 +54,9 @@ describe('config.js — node environment (typeof window === "undefined")', () =>
   });
 
   test('basePath falls back to "/" because typeof window is "undefined"', () => {
-    // Line 10: `(typeof window !== 'undefined' && window.__APP_BASE__) || '/'`
+    // Line 10: `(typeof window !== 'undefined' && document.querySelector('base')…) || '/'`
     // — the `typeof window !== 'undefined'` is false under node, so the
-    // `&&` short-circuits without touching `window.__APP_BASE__`, and
+    // `&&` short-circuits without touching `document`, and
     // the `|| '/'` fallback fires.
     const cfg = require('@/config');
     expect(cfg.basePath).toBe('/');

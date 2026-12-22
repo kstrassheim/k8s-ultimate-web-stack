@@ -41,7 +41,7 @@ describe('config.js — http jsdom (line 17 ws ternary branch)', () => {
     // production arm of config.js so the full template literal is
     // exercised and the ws prefix is asserted.
     globalThis.__VITE_MODE__ = 'production';
-    window.__APP_BASE__ = '/ultimate-web-stack-prod/';
+    document.head.innerHTML = '<base href="/ultimate-web-stack-prod/">';
     try {
       jest.resetModules();
       const cfg = require('@/config');
@@ -55,7 +55,7 @@ describe('config.js — http jsdom (line 17 ws ternary branch)', () => {
       expect(cfg.backendSocketUrl.startsWith('wss://')).toBe(false);
     } finally {
       globalThis.__VITE_MODE__ = 'test';
-      delete window.__APP_BASE__;
+      document.head.innerHTML = '';
     }
   });
 
@@ -66,7 +66,7 @@ describe('config.js — http jsdom (line 17 ws ternary branch)', () => {
     // under https in config.test.js; this test pins it specifically for
     // the http arm so the protocol flip doesn't break the strip.
     globalThis.__VITE_MODE__ = 'production';
-    window.__APP_BASE__ = '/ultimate-web-stack-prod/';
+    document.head.innerHTML = '<base href="/ultimate-web-stack-prod/">';
     try {
       jest.resetModules();
       const cfg = require('@/config');
@@ -76,7 +76,7 @@ describe('config.js — http jsdom (line 17 ws ternary branch)', () => {
       expect(cfg.backendSocketUrl.endsWith('//')).toBe(false);
     } finally {
       globalThis.__VITE_MODE__ = 'test';
-      delete window.__APP_BASE__;
+      document.head.innerHTML = '';
     }
   });
 });
