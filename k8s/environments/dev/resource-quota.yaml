@@ -33,7 +33,7 @@
 #   services         = 30
 #   secrets          = 50
 #   configmaps       = 50
-#   serviceaccounts  = 30
+#   count/serviceaccounts = 30  (object-count form; bare `serviceaccounts` is not a quota resource)
 #
 # tests/prod have larger envelopes — see those files for the per-env
 # headroom factor and the rationale. The headroom factor is the only
@@ -57,4 +57,4 @@ spec:
     services: "30"
     secrets: "50"
     configmaps: "50"
-    serviceaccounts: "30"
+    count/serviceaccounts: "30"
