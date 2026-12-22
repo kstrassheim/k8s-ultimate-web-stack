@@ -21,28 +21,26 @@ jest.mock('@/api/futureGadgetApi');
 jest.mock('@/log/appInsights');
 jest.mock('@/log/notyfService');
 
-// Improved mock for react-apexcharts to test annotations (horizontal lines).
-// The mock also stashes the latest options object on a module-scoped
-// variable so individual tests can call the tooltip.custom callback
-// directly — that's how we exercise the chart tooltip's HTML template
-// (lines 352-396) without standing up a real ApexCharts render.
-let __capturedChartOptions = null;
-jest.mock('react-apexcharts', () => {
-  return function DummyChart({ options, series, height }) {
-    // Extract annotations count for testing
-    const annotationsCount = options?.annotations?.yaxis?.length || 0;
-    __capturedChartOptions = options;
-
+// The chart draws on a canvas, which jsdom does not have. The mock shows the
+// numbers the tests check and keeps the latest option, so that they can call
+// its tooltip and label formatters.
+let mockChartOption = null;
+jest.mock('@/components/EChart', () => ({
+  __esModule: true,
+  default: ({ option, height }) => {
+    mockChartOption = option;
+    const [series] = option.series;
     return (
-      <div data-testid="mock-apex-chart">
+      <div data-testid="mock-echart">
         <div>Chart height: {height}</div>
-        <div>Series count: {series.length}</div>
-        <div>Data points: {series[0]?.data?.length || 0}</div>
-        <div data-testid="chart-annotations-count">Annotations: {annotationsCount}</div>
+        <div>Series count: {option.series.length}</div>
+        <div>Data points: {series.data.length}</div>
+        <div data-testid="chart-lines-count">Lines: {series.markLine.data.length}</div>
       </div>
     );
-  };
-});
+  }
+}));
+const tooltipFor = (dataIndex) => mockChartOption.tooltip.formatter([{ dataIndex }]);
 
 // Add this just before the 'describe' block to suppress console logs
 const originalConsoleLog = console.log;
@@ -227,7 +225,7 @@ describe('WorldlineMonitor', () => {
     // Check for chart rendering
     await waitFor(() => {
       expect(screen.getByTestId('worldline-chart')).toBeInTheDocument();
-      expect(screen.getByTestId('mock-apex-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
     });
   });
 
@@ -340,14 +338,14 @@ describe('WorldlineMonitor', () => {
     // Wait for chart to render
     await waitFor(() => {
       expect(screen.getByTestId('worldline-chart')).toBeInTheDocument();
-      expect(screen.getByTestId('mock-apex-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
     });
     
     // Check if mocked chart received correct data points count
     expect(screen.getByText('Data points: 3')).toBeInTheDocument(); // 3 points from mockWorldlineHistory
     
     // Check if horizontal lines (annotations) are present for all readings
-    expect(screen.getByTestId('chart-annotations-count')).toHaveTextContent(`Annotations: ${mockDivergenceReadings.length}`);
+    expect(screen.getByTestId('chart-lines-count')).toHaveTextContent(`Lines: ${mockDivergenceReadings.length}`);
     
     // Check if chart legend shows divergence readings
     const chartContainer = screen.getByTestId('worldline-chart');
@@ -953,55 +951,39 @@ describe('WorldlineMonitor', () => {
     expect(badge.className).toMatch(/bg-secondary/);
   });
 
-  // Lines 352-396: the chart tooltip custom function. ApexCharts receives
-  // a `tooltip.custom` callback that returns HTML for the hover popup.
-  // Because the chart is mocked, we capture the function from the
-  // options prop and call it directly with the synthetic event payload.
-  test('chart tooltip custom callback returns the Base Worldline markup for dataPointIndex 0', async () => {
-    __capturedChartOptions = null;
+  // The tooltip formatter returns the HTML for the hover popup. The chart is
+  // mocked, so the tests call the formatter from the captured option.
+  test('chart tooltip returns the Base Worldline markup for dataIndex 0', async () => {
+    mockChartOption = null;
     render(<WorldlineMonitor />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('mock-apex-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
     });
 
-    expect(__capturedChartOptions).not.toBeNull();
-    const { tooltip } = __capturedChartOptions;
-    expect(typeof tooltip.custom).toBe('function');
-
-    // The tooltip.custom for dataPointIndex 0 must return the Base
+    expect(mockChartOption).not.toBeNull();
+    // The tooltip for dataIndex 0 must return the Base
     // Worldline markup with the starting-point tooltip-info line.
-    const baseTooltip = tooltip.custom({
-      series: [[1.0, 1.337192]],
-      seriesIndex: 0,
-      dataPointIndex: 0,
-      w: {},
-    });
+    const baseTooltip = tooltipFor(0);
     expect(baseTooltip).toContain('Base Worldline');
     expect(baseTooltip).toContain('tooltip-info');
     expect(baseTooltip).toContain('Starting point with no experiments');
   });
 
-  // Lines 352-396: non-zero dataPointIndex. The tooltip emits the
+  // non-zero dataIndex. The tooltip emits the
   // experiment card with the +/- change display. worldlineHistory[1]
   // in the mock has added_experiment.name "Phone Microwave" and a
   // description, so the template branches (experiment?.name,
   // creator_id, status, description) all fire.
-  test('chart tooltip custom callback returns the experiment markup for dataPointIndex > 0', async () => {
-    __capturedChartOptions = null;
+  test('chart tooltip returns the experiment markup for dataIndex > 0', async () => {
+    mockChartOption = null;
     render(<WorldlineMonitor />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('mock-apex-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
     });
 
-    const { tooltip } = __capturedChartOptions;
-    const experimentTooltip = tooltip.custom({
-      series: [[1.0, 1.337192, 1.698596]],
-      seriesIndex: 0,
-      dataPointIndex: 1,
-      w: {},
-    });
+    const experimentTooltip = tooltipFor(1);
 
     // The mock history point at index 1 has added_experiment = {
     //   name: "Phone Microwave", creator_id: "Rintaro Okabe",
@@ -1016,11 +998,11 @@ describe('WorldlineMonitor', () => {
     expect(experimentTooltip).not.toContain('Results:');
   });
 
-  // Lines 352-396: when the dataPointIndex points at a history entry
+  // when the dataIndex points at a history entry
   // without added_experiment, the template falls back to
-  // `Experiment ${dataPointIndex}` (lines 380-386) and the divider +
+  // `Experiment ${dataIndex}` (lines 380-386) and the divider +
   // detail block is suppressed.
-  test('chart tooltip custom callback falls back to Experiment N when added_experiment is missing', async () => {
+  test('chart tooltip falls back to Experiment N when added_experiment is missing', async () => {
     // Mount with a history whose first non-base point has no
     // added_experiment (a real-shape bug where the backend returned a
     // partial payload).
@@ -1035,7 +1017,7 @@ describe('WorldlineMonitor', () => {
       },
       {
         // No added_experiment field — the template falls back to
-        // `Experiment ${dataPointIndex}` and omits the divider block.
+        // `Experiment ${dataIndex}` and omits the divider block.
         current_worldline: 1.337192,
         base_worldline: 1.0,
         total_divergence: 0.337192,
@@ -1044,20 +1026,14 @@ describe('WorldlineMonitor', () => {
       },
     ]);
 
-    __capturedChartOptions = null;
+    mockChartOption = null;
     render(<WorldlineMonitor />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('mock-apex-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
     });
 
-    const { tooltip } = __capturedChartOptions;
-    const fallbackTooltip = tooltip.custom({
-      series: [[1.0, 1.337192]],
-      seriesIndex: 0,
-      dataPointIndex: 1,
-      w: {},
-    });
+    const fallbackTooltip = tooltipFor(1);
 
     expect(fallbackTooltip).toContain('Experiment 1');
     // The divider block is gated on `experiment` being truthy — confirm
@@ -1065,11 +1041,11 @@ describe('WorldlineMonitor', () => {
     expect(fallbackTooltip).not.toContain('tooltip-divider');
   });
 
-  // Lines 352-396: experiment.results (line 385) — when the experiment
+  // experiment.results (line 385) — when the experiment
   // has a `results` field, the tooltip template renders the
   // "Results: <text>" line. This is the only conditional branch in the
   // tooltip template that the happy-path mock does NOT exercise.
-  test('chart tooltip custom callback renders the Results line when the experiment has a results field', async () => {
+  test('chart tooltip renders the Results line when the experiment has a results field', async () => {
     getWorldlineHistory.mockResolvedValueOnce([
       {
         current_worldline: 1.0,
@@ -1096,42 +1072,35 @@ describe('WorldlineMonitor', () => {
       },
     ]);
 
-    __capturedChartOptions = null;
+    mockChartOption = null;
     render(<WorldlineMonitor />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('mock-apex-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
     });
 
-    const { tooltip } = __capturedChartOptions;
-    const tooltipWithResults = tooltip.custom({
-      series: [[1.0, 1.337192]],
-      seriesIndex: 0,
-      dataPointIndex: 1,
-      w: {},
-    });
+    const tooltipWithResults = tooltipFor(1);
 
     expect(tooltipWithResults).toContain('Results:');
     expect(tooltipWithResults).toContain('D-Mail successfully delivered to 1975.');
   });
 
-  // Line 401: the chart's dataLabels.formatter is a `(value) =>
-  // value.toFixed(6)` callback. Because the chart is mocked, the
+  // The point labels show the value with six decimals. Because the chart is mocked, the
   // formatter never fires through the normal render path; call it
   // directly from the captured options to confirm the contract.
-  test('chart dataLabels formatter returns the worldline value to six decimal places', async () => {
-    __capturedChartOptions = null;
+  test('chart label formatter returns the worldline value to six decimal places', async () => {
+    mockChartOption = null;
     render(<WorldlineMonitor />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('mock-apex-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
     });
 
-    const { dataLabels } = __capturedChartOptions;
-    expect(typeof dataLabels.formatter).toBe('function');
-    expect(dataLabels.formatter(1.337192)).toBe('1.337192');
+    const { label } = mockChartOption.series[0];
+    expect(label.formatter({ value: 1.337192 })).toBe('1.337192');
     // The formatter pins to six decimals regardless of magnitude.
-    expect(dataLabels.formatter(0.5)).toBe('0.500000');
+    expect(label.formatter({ value: 0.5 })).toBe('0.500000');
+    expect(mockChartOption.yAxis.axisLabel.formatter(1.1)).toBe('1.100000');
   });
 
   // Lines 121-122: applyFilters parses `parseFloat(r.reading || r.value || 0)`.
@@ -1187,34 +1156,34 @@ describe('WorldlineMonitor', () => {
     expect(screen.queryByTestId('reading-row-LEG-001')).not.toBeInTheDocument();
   });
 
-  // Line 254: getBootstrapColor returns the secondary hex when the
+  // getBootstrapColor returns the secondary hex when the
   // reading's status is not in the annotation colorMap. Drive this by
   // rendering with an unknown status and checking the chart annotation
   // count is still non-zero (the fallback must apply for each reading).
-  test('chart annotations fall back to the secondary hex color for an unknown reading status', async () => {
+  test('chart lines fall back to the secondary hex color for an unknown reading status', async () => {
     getDivergenceReadings.mockResolvedValueOnce([
       { id: 'UNK-001', reading: 0.9, status: 'parallel_worldline', recorded_by: 'Luka' },
     ]);
 
-    __capturedChartOptions = null;
+    mockChartOption = null;
     render(<WorldlineMonitor />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('mock-apex-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
     });
 
-    const { annotations } = __capturedChartOptions;
-    expect(annotations.yaxis.length).toBe(1);
+    const lines = mockChartOption.series[0].markLine.data;
+    expect(lines.length).toBe(1);
     // The unknown status must resolve to the secondary color.
-    expect(annotations.yaxis[0].borderColor).toBe('#6c757d');
-    expect(annotations.yaxis[0].label.style.background).toMatch(/6c757d/);
+    expect(lines[0].lineStyle.color).toBe('#6c757d');
+    expect(lines[0].label.backgroundColor).toMatch(/6c757d/);
   });
 
-  // Lines 376-385: when the change between consecutive worldline
+  // when the change between consecutive worldline
   // values is NEGATIVE (the user just crossed to a lower-divergence
   // worldline), the tooltip omits the leading '+' and the template
   // still renders cleanly.
-  test('chart tooltip custom callback omits the leading plus for negative divergence changes', async () => {
+  test('chart tooltip omits the leading plus for negative divergence changes', async () => {
     getWorldlineHistory.mockResolvedValueOnce([
       {
         current_worldline: 1.0,
@@ -1240,31 +1209,52 @@ describe('WorldlineMonitor', () => {
       },
     ]);
 
-    __capturedChartOptions = null;
+    mockChartOption = null;
     render(<WorldlineMonitor />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('mock-apex-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
     });
 
-    const { tooltip } = __capturedChartOptions;
-    const negativeChangeTooltip = tooltip.custom({
-      series: [[1.0, 0.9]],
-      seriesIndex: 0,
-      dataPointIndex: 1,
-      w: {},
-    });
+    const negativeChangeTooltip = tooltipFor(1);
 
     // change = 0.9 - 1.0 = -0.1, so the leading '+' must be absent.
     expect(negativeChangeTooltip).toContain('Change: -0.100000');
     expect(negativeChangeTooltip).not.toContain('Change: +-0.100000');
   });
 
-  // Lines 387-389: when the experiment object is missing fields
+  test('chart tooltip shows user-controlled experiment fields as text, not as HTML', async () => {
+    const payload = '<img src=x onerror="alert(1)">';
+    getWorldlineHistory.mockResolvedValueOnce([
+      { current_worldline: 1.0, timestamp: '2025-04-07T12:00:00.000Z', added_experiment: null },
+      {
+        current_worldline: 1.5,
+        timestamp: '2025-04-07T12:30:00.000Z',
+        added_experiment: {
+          name: payload,
+          creator_id: payload,
+          status: payload,
+          description: payload,
+          results: payload,
+        },
+      },
+    ]);
+
+    render(<WorldlineMonitor />);
+    await waitFor(() => {
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
+    });
+
+    const html = tooltipFor(1);
+    expect(html).not.toContain('<img');
+    expect(html.split('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;').length - 1).toBe(5);
+  });
+
+  // when the experiment object is missing fields
   // (creator_id, status, description), the tooltip template falls back
   // to 'Unknown' for creator_id and emits empty markup for the
   // missing status/description lines.
-  test('chart tooltip custom callback handles missing experiment fields with the documented fallbacks', async () => {
+  test('chart tooltip handles missing experiment fields with the documented fallbacks', async () => {
     getWorldlineHistory.mockResolvedValueOnce([
       {
         current_worldline: 1.0,
@@ -1288,20 +1278,14 @@ describe('WorldlineMonitor', () => {
       },
     ]);
 
-    __capturedChartOptions = null;
+    mockChartOption = null;
     render(<WorldlineMonitor />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('mock-apex-chart')).toBeInTheDocument();
+      expect(screen.getByTestId('mock-echart')).toBeInTheDocument();
     });
 
-    const { tooltip } = __capturedChartOptions;
-    const sparseTooltip = tooltip.custom({
-      series: [[1.0, 1.337192]],
-      seriesIndex: 0,
-      dataPointIndex: 1,
-      w: {},
-    });
+    const sparseTooltip = tooltipFor(1);
 
     // creator_id absent -> 'Unknown' fallback.
     expect(sparseTooltip).toContain('By: Unknown');
@@ -1368,5 +1352,36 @@ describe('WorldlineMonitor', () => {
     });
     expect(screen.getByTestId('reading-row-BARE-002')).toBeInTheDocument();
     expect(screen.queryByTestId('reading-row-BARE-001')).not.toBeInTheDocument();
+  });
+
+  test('chart leaves out divergence readings without a number', async () => {
+    getWorldlineHistory.mockResolvedValueOnce([
+      {
+        current_worldline: 1.0,
+        total_divergence: 0,
+        timestamp: '2025-04-07T12:00:00.000Z',
+        added_experiment: null,
+      },
+      {
+        current_worldline: 1.25,
+        total_divergence: 0.25,
+        timestamp: '2025-04-07T12:30:00.000Z',
+        added_experiment: { name: 'Phone Microwave', world_line_change: 0.25 },
+      },
+    ]);
+    getDivergenceReadings.mockResolvedValueOnce([
+      { id: 'DR-1', status: 'alpha', reading: 0.571024 },
+      { id: 'DR-2', status: 'beta' },
+    ]);
+    formatDivergenceReading.mockImplementation((r) => (r.reading ? r.reading.toFixed(6) : 'N/A'));
+
+    render(<WorldlineMonitor />);
+    await waitFor(() => {
+      expect(screen.getByTestId('chart-lines-count')).toHaveTextContent('Lines: 1');
+    });
+
+    expect(mockChartOption.series[0].markLine.data[0].name).toBe('alpha');
+    expect(mockChartOption.yAxis.min).toBe(0.5);
+    expect(mockChartOption.yAxis.max).toBe(1.3);
   });
 });
