@@ -18,7 +18,7 @@
 #   services         = 30
 #   secrets          = 50
 #   configmaps       = 50
-#   serviceaccounts  = 30
+#   count/serviceaccounts = 30  (object-count form; bare `serviceaccounts` is not a quota resource)
 #
 # prod has the largest envelope — see k8s/environments/prod/resource-quota.yaml
 # for the prod-specific sizing and the rationale.
@@ -41,4 +41,4 @@ spec:
     services: "30"
     secrets: "50"
     configmaps: "50"
-    serviceaccounts: "30"
+    count/serviceaccounts: "30"

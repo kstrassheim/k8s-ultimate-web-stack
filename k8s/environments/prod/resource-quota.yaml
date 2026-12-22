@@ -23,7 +23,7 @@
 #   services         = 50
 #   secrets          = 100
 #   configmaps       = 100
-#   serviceaccounts  = 50
+#   count/serviceaccounts = 50  (object-count form; bare `serviceaccounts` is not a quota resource)
 #
 # The headroom factor is the only variable between the three files
 # (dev ~2x, test ~3x, prod ~5x); everything else follows the same shape.
@@ -46,4 +46,4 @@ spec:
     services: "50"
     secrets: "100"
     configmaps: "100"
-    serviceaccounts: "50"
+    count/serviceaccounts: "50"
