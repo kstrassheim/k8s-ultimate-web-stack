@@ -80,6 +80,27 @@ describe('site.webmanifest — pinned install identity (issue #141)', () => {
     });
   });
 
+  test('ships every icon it declares, with a separate maskable one', () => {
+    const logoRoot = path.resolve(__dirname, '..', 'logo_src');
+    manifest.icons.forEach((icon) => {
+      ['dev', 'test', 'prod'].forEach((env) => {
+        expect(fs.existsSync(path.join(logoRoot, env, icon.src))).toBe(true);
+      });
+    });
+    const purposes = manifest.icons.map((icon) => icon.purpose || 'any');
+    expect(purposes).toContain('any');
+    expect(purposes).toContain('maskable');
+  });
+
+  test('index.html links a PNG touch icon through the runtime base', () => {
+    // iOS ignores the manifest icons and only reads apple-touch-icon.
+    const indexHtml = fs.readFileSync(
+      path.resolve(__dirname, '..', 'index.html'),
+      'utf8',
+    );
+    expect(indexHtml).toMatch(/<link rel="apple-touch-icon"[^>]*href="%BASE_URL%apple-touch-icon\.png"/);
+  });
+
   test('preserves the build-rewritten name fields', () => {
     // `generateWebManifest()` overwrites name / short_name from
     // terraform.config.json at build time; the values here are placeholders.
